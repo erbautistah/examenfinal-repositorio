@@ -1,0 +1,6 @@
+Clase                  Total   Train    Test
+botella_plastico          18      12       6
+lata_aluminio             18      12       6
+envase_vidrio             18      12       6
+papel_carton              18      12       6
+TOTAL                     72      48      24
