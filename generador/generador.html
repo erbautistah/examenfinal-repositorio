@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Generador de imágenes - Clasificación de residuos</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; margin: 20px; background: #f3f4f6; color: #111; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .panel { background: #fff; padding: 14px; border-radius: 8px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  label { margin-right: 12px; }
+  button { padding: 6px 12px; margin-right: 8px; cursor: pointer; }
+  #estado { margin-top: 10px; font-size: 14px; }
+  #vista { display: flex; flex-wrap: wrap; gap: 8px; }
+  #vista figure { margin: 0; text-align: center; font-size: 11px; }
+  canvas { border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Generador de imágenes sintéticas - Gestión de residuos en campus</h1>
+
+<div class="panel">
+  <label>Clase:
+    <select id="clase">
+      <option value="botella_plastico">Botella plástica</option>
+      <option value="lata_aluminio">Lata de aluminio</option>
+      <option value="envase_vidrio">Envase de vidrio (frasco)</option>
+      <option value="papel_carton">Papel / cartón (caja)</option>
+    </select>
+  </label>
+  <button id="btnVista">Vista previa (8 imágenes)</button>
+</div>
+
+<div class="panel">
+  <label>Imágenes por clase: <input type="number" id="cantidad" value="18" min="6" max="200"></label>
+  <button id="btnGenerar">Generar y descargar todas las clases</button>
+  <div id="estado"></div>
+</div>
+
+<div class="panel"><div id="vista"></div></div>
+
+<script>
+"use strict";
+const TAM = 200;                       // tamaño de la imagen (px)
+const CLASES = ["botella_plastico", "lata_aluminio", "envase_vidrio", "papel_carton"];
+
+// ---------- utilidades ----------
+const rnd = (a, b) => a + Math.random() * (b - a);
+const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
+const elegir = arr => arr[Math.floor(Math.random() * arr.length)];
+function hsl(h, s, l, a = 1) { return `hsla(${h},${s}%,${l}%,${a})`; }
+
+// Fondo: color base aleatorio, degradado de iluminación y ruido.
+function dibujarFondo(ctx) {
+  const h = rndInt(0, 360), s = rndInt(0, 20), l = rndInt(70, 92);
+  const g = ctx.createLinearGradient(rnd(0, TAM), 0, rnd(0, TAM), TAM);
+  g.addColorStop(0, hsl(h, s, l));
+  g.addColorStop(1, hsl(h, s, l - rndInt(5, 18)));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, TAM, TAM);
+}
+
+function agregarRuido(ctx, intensidad) {
+  const img = ctx.getImageData(0, 0, TAM, TAM);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * intensidad;
+    d[i] = Math.min(255, Math.max(0, d[i] + n));
+    d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
+    d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// Sombra suave bajo el objeto
+function sombra(ctx, ancho, y) {
+  ctx.fillStyle = "rgba(0,0,0,0.15)";
+  ctx.beginPath();
+  ctx.ellipse(0, y, ancho, ancho * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ---------- clase 1: botella plástica ----------
+// Cuerpo alto y estrecho, hombros, cuello delgado, tapa pequeña y estrías horizontales.
+function dibujarBotella(ctx) {
+  const w = rnd(22, 28);          // medio ancho del cuerpo
+  const alto = rnd(58, 66);       // medio alto del cuerpo
+  const cuello = rnd(7, 10);
+  const h = elegir([200, 190, 120, 210, 0]);
+  const transparente = Math.random() < 0.6;
+  const relleno = transparente ? hsl(h, 40, 75, 0.55) : hsl(h, rndInt(40, 70), rndInt(40, 60), 0.9);
+
+  sombra(ctx, w * 1.1, alto + 4);
+  ctx.beginPath();
+  ctx.moveTo(-w + 4, alto);
+  ctx.quadraticCurveTo(-w, alto, -w, alto - 6);
+  ctx.lineTo(-w, -alto * 0.35);
+  ctx.bezierCurveTo(-w, -alto * 0.65, -cuello, -alto * 0.75, -cuello, -alto * 0.95);
+  ctx.lineTo(-cuello, -alto * 1.05);
+  ctx.lineTo(cuello, -alto * 1.05);
+  ctx.lineTo(cuello, -alto * 0.95);
+  ctx.bezierCurveTo(cuello, -alto * 0.75, w, -alto * 0.65, w, -alto * 0.35);
+  ctx.lineTo(w, alto - 6);
+  ctx.quadraticCurveTo(w, alto, w - 4, alto);
+  ctx.closePath();
+  ctx.fillStyle = relleno;
+  ctx.fill();
+  ctx.strokeStyle = hsl(h, 30, 35, 0.9);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // estrías horizontales
+  ctx.strokeStyle = hsl(h, 30, 40, 0.6);
+  ctx.lineWidth = 1.5;
+  for (let y = alto * 0.1; y < alto - 8; y += rnd(8, 11)) {
+    ctx.beginPath(); ctx.moveTo(-w + 2, y); ctx.lineTo(w - 2, y); ctx.stroke();
+  }
+  // etiqueta
+  if (Math.random() < 0.7) {
+    ctx.fillStyle = hsl(rndInt(0, 360), 60, 50, 0.85);
+    ctx.fillRect(-w, -alto * 0.3, w * 2, alto * 0.3);
+  }
+  // tapa
+  ctx.fillStyle = hsl(rndInt(0, 360), 70, 45);
+  ctx.fillRect(-cuello - 2, -alto * 1.05 - 11, (cuello + 2) * 2, 11);
+  // brillo vertical
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  ctx.fillRect(-w * 0.6, -alto * 0.3, 4, alto * 1.1);
+}
+
+// ---------- clase 2: lata de aluminio ----------
+// Cilindro de ancho uniforme con elipses superior e inferior y anilla.
+function dibujarLata(ctx) {
+  const w = rnd(26, 32);
+  const alto = rnd(42, 52);
+  const ry = w * rnd(0.22, 0.3);
+  const h = rndInt(0, 360);
+  const plateado = Math.random() < 0.3;
+  const base = plateado ? hsl(0, 0, 70) : hsl(h, rndInt(50, 80), rndInt(35, 55));
+
+  sombra(ctx, w * 1.15, alto + ry);
+  // cuerpo con degradado cilíndrico
+  const g = ctx.createLinearGradient(-w, 0, w, 0);
+  g.addColorStop(0, "rgba(0,0,0,0.35)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.35)");
+  g.addColorStop(1, "rgba(0,0,0,0.4)");
+  ctx.fillStyle = base;
+  ctx.beginPath();
+  ctx.moveTo(-w, -alto);
+  ctx.lineTo(-w, alto);
+  ctx.ellipse(0, alto, w, ry, 0, Math.PI, 0, true);
+  ctx.lineTo(w, -alto);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = "rgba(40,40,40,0.8)"; ctx.lineWidth = 2; ctx.stroke();
+
+  // tapa superior metálica
+  ctx.fillStyle = hsl(0, 0, 78);
+  ctx.beginPath(); ctx.ellipse(0, -alto, w, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "rgba(90,90,90,0.8)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(0, -alto, w * 0.85, ry * 0.8, 0, 0, Math.PI * 2); ctx.stroke();
+  // anilla
+  ctx.fillStyle = hsl(0, 0, 60);
+  ctx.beginPath(); ctx.ellipse(w * 0.2, -alto, w * 0.25, ry * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+  // franja decorativa
+  ctx.fillStyle = hsl((h + 180) % 360, 60, 55, 0.8);
+  ctx.fillRect(-w, -alto * rnd(0.1, 0.4), w * 2, alto * 0.25);
+}
+
+// ---------- clase 3: envase de vidrio (frasco) ----------
+// Cuerpo ancho con esquinas redondeadas, hombros, boca ancha y tapa con ranuras verticales.
+function dibujarFrasco(ctx) {
+  const w = rnd(34, 42);
+  const alto = rnd(40, 48);
+  const boca = w * rnd(0.7, 0.8);
+  const r = rnd(10, 16);
+  const h = elegir([120, 30, 190, 0]);
+  const vidrio = hsl(h, h === 0 ? 0 : 40, 70, 0.45);
+
+  sombra(ctx, w * 1.05, alto + 4);
+  ctx.beginPath();
+  ctx.moveTo(-boca, -alto - 6);
+  ctx.quadraticCurveTo(-w, -alto + 2, -w, -alto + 14);
+  ctx.lineTo(-w, alto - r);
+  ctx.quadraticCurveTo(-w, alto, -w + r, alto);
+  ctx.lineTo(w - r, alto);
+  ctx.quadraticCurveTo(w, alto, w, alto - r);
+  ctx.lineTo(w, -alto + 14);
+  ctx.quadraticCurveTo(w, -alto + 2, boca, -alto - 6);
+  ctx.closePath();
+  ctx.fillStyle = vidrio; ctx.fill();
+  ctx.strokeStyle = hsl(h, 30, 35, 0.9); ctx.lineWidth = 2; ctx.stroke();
+
+  // reflejos del vidrio
+  ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-w + 7, -alto + 18); ctx.lineTo(-w + 7, alto - 14); ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-w + 13, -alto + 22); ctx.lineTo(-w + 13, alto * 0.2); ctx.stroke();
+
+  // contenido opcional
+  if (Math.random() < 0.5) {
+    ctx.fillStyle = hsl(rndInt(0, 60), 60, 40, 0.5);
+    const nivel = rnd(-alto * 0.2, alto * 0.5);
+    ctx.fillRect(-w + 3, nivel, (w - 3) * 2, alto - nivel - 3);
+  }
+  // tapa con ranuras
+  const tapaAlto = rnd(12, 16);
+  ctx.fillStyle = elegir([hsl(0, 0, 75), hsl(45, 70, 50), hsl(0, 60, 45), hsl(210, 50, 40)]);
+  ctx.fillRect(-boca - 2, -alto - 6 - tapaAlto, (boca + 2) * 2, tapaAlto);
+  ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 1;
+  ctx.strokeRect(-boca - 2, -alto - 6 - tapaAlto, (boca + 2) * 2, tapaAlto);
+  for (let x = -boca; x < boca; x += 4) {
+    ctx.beginPath(); ctx.moveTo(x, -alto - 6 - tapaAlto + 2); ctx.lineTo(x, -alto - 8); ctx.stroke();
+  }
+}
+
+// ---------- clase 4: papel / cartón (caja) ----------
+// Caja en perspectiva: cara frontal, lateral y superior, con aristas rectas y cinta.
+function dibujarCaja(ctx) {
+  const w = rnd(30, 42), hh = rnd(26, 40);       // medio ancho y medio alto de la cara frontal
+  const dx = rnd(16, 26), dy = rnd(-18, -12);    // profundidad en perspectiva
+  const tono = rndInt(25, 40), sat = rndInt(35, 60), lum = rndInt(45, 65);
+  const x0 = -w - dx / 2, y0 = -hh - dy / 2;
+
+  sombra(ctx, w + dx / 2, hh - dy / 2 + 2);
+  // cara frontal
+  ctx.fillStyle = hsl(tono, sat, lum);
+  ctx.fillRect(x0, y0, 2 * w, 2 * hh);
+  // cara superior
+  ctx.fillStyle = hsl(tono, sat, lum + 10);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx, y0 + dy);
+  ctx.lineTo(x0 + 2 * w + dx, y0 + dy); ctx.lineTo(x0 + 2 * w, y0);
+  ctx.closePath(); ctx.fill();
+  // cara lateral
+  ctx.fillStyle = hsl(tono, sat, lum - 12);
+  ctx.beginPath();
+  ctx.moveTo(x0 + 2 * w, y0); ctx.lineTo(x0 + 2 * w + dx, y0 + dy);
+  ctx.lineTo(x0 + 2 * w + dx, y0 + 2 * hh + dy); ctx.lineTo(x0 + 2 * w, y0 + 2 * hh);
+  ctx.closePath(); ctx.fill();
+  // aristas
+  ctx.strokeStyle = hsl(tono, sat, 25); ctx.lineWidth = 2;
+  ctx.strokeRect(x0, y0, 2 * w, 2 * hh);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx, y0 + dy); ctx.lineTo(x0 + 2 * w + dx, y0 + dy);
+  ctx.lineTo(x0 + 2 * w, y0);
+  ctx.moveTo(x0 + 2 * w + dx, y0 + dy); ctx.lineTo(x0 + 2 * w + dx, y0 + 2 * hh + dy);
+  ctx.lineTo(x0 + 2 * w, y0 + 2 * hh);
+  ctx.stroke();
+  // cinta de embalaje en la cara superior y frontal
+  if (Math.random() < 0.7) {
+    ctx.fillStyle = "rgba(200,170,110,0.85)";
+    ctx.beginPath();
+    ctx.moveTo(x0 + w - 5, y0); ctx.lineTo(x0 + w - 5 + dx, y0 + dy);
+    ctx.lineTo(x0 + w + 5 + dx, y0 + dy); ctx.lineTo(x0 + w + 5, y0);
+    ctx.closePath(); ctx.fill();
+    ctx.fillRect(x0 + w - 5, y0, 10, hh * 0.5);
+  }
+  // pliegue de solapas
+  ctx.strokeStyle = hsl(tono, sat, 30, 0.7); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w + dx, y0 + dy); ctx.stroke();
+}
+
+const DIBUJAR = {
+  botella_plastico: dibujarBotella,
+  lata_aluminio: dibujarLata,
+  envase_vidrio: dibujarFrasco,
+  papel_carton: dibujarCaja
+};
+
+// Genera una imagen de la clase indicada con posición, tamaño, orientación y apariencia aleatorias.
+function generarImagen(clase) {
+  const canvas = document.createElement("canvas");
+  canvas.width = TAM; canvas.height = TAM;
+  const ctx = canvas.getContext("2d");
+  dibujarFondo(ctx);
+  ctx.save();
+  ctx.translate(TAM / 2 + rnd(-22, 22), TAM / 2 + rnd(-18, 18));   // posición
+  ctx.rotate(rnd(-20, 20) * Math.PI / 180);                         // orientación
+  const s = rnd(0.8, 1.15);                                         // tamaño
+  ctx.scale(s, s);
+  DIBUJAR[clase](ctx);
+  ctx.restore();
+  agregarRuido(ctx, rnd(10, 25));
+  return canvas;
+}
+
+function descargar(canvas, nombre) {
+  return new Promise(resolve => {
+    canvas.toBlob(blob => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = nombre;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { URL.revokeObjectURL(a.href); resolve(); }, 250);
+    }, "image/png");
+  });
+}
+
+document.getElementById("btnVista").onclick = () => {
+  const clase = document.getElementById("clase").value;
+  const vista = document.getElementById("vista");
+  vista.innerHTML = "";
+  for (let i = 0; i < 8; i++) {
+    const fig = document.createElement("figure");
+    fig.appendChild(generarImagen(clase));
+    vista.appendChild(fig);
+  }
+};
+
+document.getElementById("btnGenerar").onclick = async () => {
+  const n = parseInt(document.getElementById("cantidad").value, 10);
+  const estado = document.getElementById("estado");
+  if (isNaN(n) || n < 6) { estado.textContent = "La cantidad mínima es 6 imágenes por clase."; return; }
+  let total = 0;
+  for (const clase of CLASES) {
+    for (let i = 1; i <= n; i++) {
+      const nombre = `${clase}_${String(i).padStart(3, "0")}.png`;
+      await descargar(generarImagen(clase), nombre);
+      total++;
+      estado.textContent = `Descargando ${total} de ${n * CLASES.length}: ${nombre}`;
+    }
+  }
+  estado.textContent = `Listo: ${total} imágenes descargadas (${n} por clase).`;
+};
+</script>
+</body>
+</html>
