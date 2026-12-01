@@ -1,0 +1,19 @@
+Accuracy en test: 0.792 (19/24)
+
+Matriz de confusión (filas = real, columnas = predicción):
+                      botella_plas  lata_alumini  envase_vidri  papel_carton
+botella_plastico                 6             0             0             0
+lata_aluminio                    0             4             2             0
+envase_vidrio                    0             2             3             1
+papel_carton                     0             0             0             6
+
+                  precision    recall  f1-score   support
+
+botella_plastico       1.00      1.00      1.00         6
+   lata_aluminio       0.67      0.67      0.67         6
+   envase_vidrio       0.60      0.50      0.55         6
+    papel_carton       0.86      1.00      0.92         6
+
+        accuracy                           0.79        24
+       macro avg       0.78      0.79      0.78        24
+    weighted avg       0.78      0.79      0.78        24
