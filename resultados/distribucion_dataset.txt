@@ -1,6 +1,9 @@
+Hojas de entrenamiento: h036, h090, h222, h227
+Hojas de prueba:        h039, h179
+
 Clase                  Total   Train    Test
-botella_plastico          18      12       6
-lata_aluminio             18      12       6
-envase_vidrio             18      12       6
-papel_carton              18      12       6
-TOTAL                     72      48      24
+botella_plastico          88      56      32
+lata_aluminio             88      56      32
+envase_vidrio             88      56      32
+papel_carton              88      56      32
+TOTAL                    352     224     128

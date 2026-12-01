@@ -2,76 +2,69 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Generador de imágenes - Clasificación de residuos</title>
+<title>Generador de hojas en cuadrícula - Clasificación de residuos</title>
 <style>
-  body { font-family: Segoe UI, Arial, sans-serif; margin: 20px; background: #f3f4f6; color: #111; }
-  h1 { font-size: 20px; margin: 0 0 12px; }
-  .panel { background: #fff; padding: 14px; border-radius: 8px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
-  label { margin-right: 12px; }
+  body { font-family: Segoe UI, Arial, sans-serif; margin: 0; background: #e5e7eb; color: #111; }
+  header { padding: 10px 16px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  h1 { font-size: 18px; margin: 0 0 8px; }
   button { padding: 6px 12px; margin-right: 8px; cursor: pointer; }
-  #estado { margin-top: 10px; font-size: 14px; }
-  #vista { display: flex; flex-wrap: wrap; gap: 8px; }
-  #vista figure { margin: 0; text-align: center; font-size: 11px; }
-  canvas { border: 1px solid #ccc; }
+  #info { font-size: 13px; margin-top: 6px; color: #374151; }
+  #contenedor { display: flex; justify-content: center; align-items: center; padding: 12px; background: #fff; }
+  #contenedor:fullscreen { padding: 0; background: #fff; }
+  canvas { max-width: 100%; max-height: calc(100vh - 130px); height: auto; }
+  #contenedor:fullscreen canvas { max-height: 100vh; }
 </style>
 </head>
 <body>
-<h1>Generador de imágenes sintéticas - Gestión de residuos en campus</h1>
-
-<div class="panel">
-  <label>Clase:
-    <select id="clase">
-      <option value="botella_plastico">Botella plástica</option>
-      <option value="lata_aluminio">Lata de aluminio</option>
-      <option value="envase_vidrio">Envase de vidrio (frasco)</option>
-      <option value="papel_carton">Papel / cartón (caja)</option>
-    </select>
-  </label>
-  <button id="btnVista">Vista previa (8 imágenes)</button>
-</div>
-
-<div class="panel">
-  <label>Imágenes por clase: <input type="number" id="cantidad" value="18" min="6" max="200"></label>
-  <button id="btnGenerar">Generar y descargar todas las clases</button>
-  <div id="estado"></div>
-</div>
-
-<div class="panel"><div id="vista"></div></div>
+<header>
+  <h1>Generador de hojas 4×8 - Gestión de residuos en campus</h1>
+  <button id="btnNueva">Nueva hoja</button>
+  <button id="btnCompleta">Pantalla completa (para la foto)</button>
+  <button id="btnDescargar">Descargar hoja + etiquetas</button>
+  <div id="info"></div>
+</header>
+<div id="contenedor"><canvas id="hoja"></canvas></div>
 
 <script>
 "use strict";
-const TAM = 200;                       // tamaño de la imagen (px)
+// ---------------- Geometría de la hoja (debe coincidir con procesamiento.py) ----------------
+const W = 1200, H = 744;          // tamaño de la hoja
+const FILAS = 4, COLS = 8, CELDA = 128;
+const GX = (W - COLS * CELDA) / 2;  // 88: origen x de la cuadrícula
+const GY = (H - FILAS * CELDA) / 2; // 116: origen y de la cuadrícula
+const MARCA = 72, OFF = 24;         // marcadores ArUco 4x4 (IDs 0-3) en las esquinas
+// La hoja contiene 8 objetos de cada clase en posiciones aleatorias (no muestra nombres):
 const CLASES = ["botella_plastico", "lata_aluminio", "envase_vidrio", "papel_carton"];
 
-// ---------- utilidades ----------
+// Bits internos 4x4 de los marcadores ArUco DICT_4X4_250 (1 = blanco), IDs 0-249.
+// IDs 0-3: esquinas de la hoja. ID 4-249: identificador de la hoja (marcador superior central).
+const ARUCO = ["1011010100110010","0000111110011010","0011001100101101","1001100101000110","0101010010011110","0111100111001101","1001111000101110","1100010011110010","1111111011011010","1100111101010110","1111100110010001","0001000110100111","0000111010110111","0010101000001111","0010010010110001","0010011000111110","0100011001100101","0110011000000000","0110110001011110","0111011010101111","1000011010001011","1011000000101011","1100110011010101","1101110110000010","1111111001000111","1001010001110001","1010110011100100","1010010101010100","0010000100100011","0011010001101111","0100010000010101","0101011110110010","1001111011001111","1111000011001011","0000100010101110","0000100100101001","0001100001110101","0000010011111111","0000110111110110","0001110001011010","0001011100011000","0010101000101000","0011001010001100","0011100010110010","0010010011101000","0010111011101011","0010110100111111","0100101101100100","0101000000101110","0101000000010011","0101000110010100","0101010101101000","0101110101000001","0101111110010111","0110100000000001","0110100001100111","0110000100100100","0110000111101001","0110101100010010","0110111111100101","0110011111011111","0111111000011011","1000000010100000","1000001101000100","1000101110100010","1001001101111010","1000010001101100","1000010100101010","1000010110011100","1001110010001001","1001111110100001","1011101101111100","1011110000000100","1011011001011011","1011111111001000","1011011110101011","1100101000011111","1100100101100010","1101100101011000","1101001111010101","1100110010011000","1100011110100000","1100010100110111","1110100101011101","1111100100100101","1111101110111011","1110111000101010","1111011101001101","0011010101110101","1000101010101101","0111011000010111","0000101011001111","0000011001001011","0010110111000001","0100100111011000","0100001111110100","0100111100110110","0100111111010011","0110100111100100","0111000011000111","0111101001101110","1011010011101010","1110110101001111","1111110011100111","1111111010100110","0000000000100101","0000000001000011","0000101010001000","0000101010000110","0000001001101111","0000000000011100","0000000010010111","0000100000110111","0000101000110001","0000100111000110","0000101100000001","0000100111111011","0000101101011000","0001000010000010","0001100000101101","0001000001111000","0001000001110011","0001001001110100","0001001010110001","0001101011111001","0001001100000110","0000110000001110","0000110011110001","0000010000110011","0000110010011111","0000111011110010","0000111011111101","0000011101001100","0000111110100100","0000011100101111","0000010110110101","0000111110010001","0000011111011011","0001111011100100","0001010000111001","0001110110000000","0001010111001000","0001111110001011","0001010110111010","0001110110110001","0010000010000000","0010100011101001","0010001010100010","0010100001010011","0010101011110000","0010001011110111","0010100101000000","0010000101000110","0010100110111001","0010101110011100","0010101110110010","0011100011001010","0011100000101110","0011000000000111","0011100011100111","0011101001001001","0011101001100101","0011001001011101","0011101110001000","0011100100011101","0011101111010011","0010011001000111","0010011110000000","0010111110101010","0010110100010100","0010010111011110","0010010101010011","0010111101110111","0011010001001000","0011110010101000","0011110001000001","0011010000001101","0011010011111011","0011011010011010","0011110111100000","0011010101101010","0011110100001001","0011110111101101","0011111111000100","0011111101101100","0011011111001110","0011110101011100","0011110101110110","0011011110110000","0011111100010111","0011111111111111","0100100011100101","0100001001101000","0100101000101101","0100000101100000","0100100101010001","0100000111011101","0100101111011111","0101100001001111","0101101001001000","0101100000010110","0101000001011101","0101101011111010","0101101010110101","0101000100100011","0101101110001010","0101100100011001","0101000100110101","0100110001101001","0100011011000001","0100111000001011","0100010001011111","0100111001011001","0100110110000011","0100110101111101","0100011111011000","0100011101110011","0101110010000101","0101111001000100","0101011000101011","0101110010111011","0101010111000011","0101111101101110","0101111111101011","0101110100010010","0101010101011110","0110001001110000","0110001000010101","0110000111000010","0110101100100000","0110001101000101","0110101101011100","0110101101011011","0111100000001100","0111101011001111","0111100001111111","0111100110000000","0111000111100101","0111000101110100","0111100110110110","0111000111010011","0111101100110011","0110010001101010","0110011010101000","0110111010100111","0110111010010001","0110010100100010","0110110111001011","0110011110001101","0110110100110001"];
+
+// ---------------- utilidades ----------------
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
 const elegir = arr => arr[Math.floor(Math.random() * arr.length)];
-function hsl(h, s, l, a = 1) { return `hsla(${h},${s}%,${l}%,${a})`; }
+const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
 
-// Fondo: color base aleatorio, degradado de iluminación y ruido.
-function dibujarFondo(ctx) {
-  const h = rndInt(0, 360), s = rndInt(0, 20), l = rndInt(70, 92);
-  const g = ctx.createLinearGradient(rnd(0, TAM), 0, rnd(0, TAM), TAM);
+function dibujarMarcador(ctx, id, x, y) {
+  const m = MARCA / 6;                 // 6 módulos: borde negro + 4x4 bits
+  ctx.fillStyle = "#000";
+  ctx.fillRect(x, y, MARCA, MARCA);
+  ctx.fillStyle = "#fff";
+  [...ARUCO[id]].forEach((bit, k) => {
+    if (bit === "1") ctx.fillRect(x + (k % 4 + 1) * m, y + (Math.floor(k / 4) + 1) * m, m, m);
+  });
+}
+
+function fondoCelda(ctx) {
+  const h = rndInt(0, 360), s = rndInt(0, 20), l = rndInt(72, 92);
+  const g = ctx.createLinearGradient(rnd(0, CELDA), 0, rnd(0, CELDA), CELDA);
   g.addColorStop(0, hsl(h, s, l));
-  g.addColorStop(1, hsl(h, s, l - rndInt(5, 18)));
+  g.addColorStop(1, hsl(h, s, l - rndInt(5, 15)));
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, TAM, TAM);
+  ctx.fillRect(0, 0, CELDA, CELDA);
 }
 
-function agregarRuido(ctx, intensidad) {
-  const img = ctx.getImageData(0, 0, TAM, TAM);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - 0.5) * intensidad;
-    d[i] = Math.min(255, Math.max(0, d[i] + n));
-    d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
-    d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-// Sombra suave bajo el objeto
 function sombra(ctx, ancho, y) {
   ctx.fillStyle = "rgba(0,0,0,0.15)";
   ctx.beginPath();
@@ -79,16 +72,13 @@ function sombra(ctx, ancho, y) {
   ctx.fill();
 }
 
-// ---------- clase 1: botella plástica ----------
+// ---------------- clase 1: botella plástica ----------------
 // Cuerpo alto y estrecho, hombros, cuello delgado, tapa pequeña y estrías horizontales.
 function dibujarBotella(ctx) {
-  const w = rnd(22, 28);          // medio ancho del cuerpo
-  const alto = rnd(58, 66);       // medio alto del cuerpo
-  const cuello = rnd(7, 10);
+  const w = rnd(22, 28), alto = rnd(58, 66), cuello = rnd(7, 10);
   const h = elegir([200, 190, 120, 210, 0]);
   const transparente = Math.random() < 0.6;
   const relleno = transparente ? hsl(h, 40, 75, 0.55) : hsl(h, rndInt(40, 70), rndInt(40, 60), 0.9);
-
   sombra(ctx, w * 1.1, alto + 4);
   ctx.beginPath();
   ctx.moveTo(-w + 4, alto);
@@ -102,81 +92,55 @@ function dibujarBotella(ctx) {
   ctx.lineTo(w, alto - 6);
   ctx.quadraticCurveTo(w, alto, w - 4, alto);
   ctx.closePath();
-  ctx.fillStyle = relleno;
-  ctx.fill();
-  ctx.strokeStyle = hsl(h, 30, 35, 0.9);
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // estrías horizontales
-  ctx.strokeStyle = hsl(h, 30, 40, 0.6);
-  ctx.lineWidth = 1.5;
+  ctx.fillStyle = relleno; ctx.fill();
+  ctx.strokeStyle = hsl(h, 30, 35, 0.9); ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.strokeStyle = hsl(h, 30, 40, 0.6); ctx.lineWidth = 2;
   for (let y = alto * 0.1; y < alto - 8; y += rnd(8, 11)) {
     ctx.beginPath(); ctx.moveTo(-w + 2, y); ctx.lineTo(w - 2, y); ctx.stroke();
   }
-  // etiqueta
   if (Math.random() < 0.7) {
     ctx.fillStyle = hsl(rndInt(0, 360), 60, 50, 0.85);
     ctx.fillRect(-w, -alto * 0.3, w * 2, alto * 0.3);
   }
-  // tapa
   ctx.fillStyle = hsl(rndInt(0, 360), 70, 45);
   ctx.fillRect(-cuello - 2, -alto * 1.05 - 11, (cuello + 2) * 2, 11);
-  // brillo vertical
   ctx.fillStyle = "rgba(255,255,255,0.35)";
   ctx.fillRect(-w * 0.6, -alto * 0.3, 4, alto * 1.1);
 }
 
-// ---------- clase 2: lata de aluminio ----------
+// ---------------- clase 2: lata de aluminio ----------------
 // Cilindro de ancho uniforme con elipses superior e inferior y anilla.
 function dibujarLata(ctx) {
-  const w = rnd(26, 32);
-  const alto = rnd(42, 52);
-  const ry = w * rnd(0.22, 0.3);
+  const w = rnd(26, 32), alto = rnd(42, 52), ry = w * rnd(0.22, 0.3);
   const h = rndInt(0, 360);
-  const plateado = Math.random() < 0.3;
-  const base = plateado ? hsl(0, 0, 70) : hsl(h, rndInt(50, 80), rndInt(35, 55));
-
+  const base = Math.random() < 0.3 ? hsl(0, 0, 70) : hsl(h, rndInt(50, 80), rndInt(35, 55));
   sombra(ctx, w * 1.15, alto + ry);
-  // cuerpo con degradado cilíndrico
   const g = ctx.createLinearGradient(-w, 0, w, 0);
   g.addColorStop(0, "rgba(0,0,0,0.35)");
   g.addColorStop(0.35, "rgba(255,255,255,0.35)");
   g.addColorStop(1, "rgba(0,0,0,0.4)");
   ctx.fillStyle = base;
   ctx.beginPath();
-  ctx.moveTo(-w, -alto);
-  ctx.lineTo(-w, alto);
+  ctx.moveTo(-w, -alto); ctx.lineTo(-w, alto);
   ctx.ellipse(0, alto, w, ry, 0, Math.PI, 0, true);
-  ctx.lineTo(w, -alto);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = g; ctx.fill();
-  ctx.strokeStyle = "rgba(40,40,40,0.8)"; ctx.lineWidth = 2; ctx.stroke();
-
-  // tapa superior metálica
+  ctx.lineTo(w, -alto); ctx.closePath();
+  ctx.fill(); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = "rgba(40,40,40,0.8)"; ctx.lineWidth = 2.5; ctx.stroke();
   ctx.fillStyle = hsl(0, 0, 78);
   ctx.beginPath(); ctx.ellipse(0, -alto, w, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = "rgba(90,90,90,0.8)"; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(90,90,90,0.8)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.ellipse(0, -alto, w * 0.85, ry * 0.8, 0, 0, Math.PI * 2); ctx.stroke();
-  // anilla
   ctx.fillStyle = hsl(0, 0, 60);
   ctx.beginPath(); ctx.ellipse(w * 0.2, -alto, w * 0.25, ry * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-  // franja decorativa
   ctx.fillStyle = hsl((h + 180) % 360, 60, 55, 0.8);
   ctx.fillRect(-w, -alto * rnd(0.1, 0.4), w * 2, alto * 0.25);
 }
 
-// ---------- clase 3: envase de vidrio (frasco) ----------
+// ---------------- clase 3: envase de vidrio (frasco) ----------------
 // Cuerpo ancho con esquinas redondeadas, hombros, boca ancha y tapa con ranuras verticales.
 function dibujarFrasco(ctx) {
-  const w = rnd(34, 42);
-  const alto = rnd(40, 48);
-  const boca = w * rnd(0.7, 0.8);
-  const r = rnd(10, 16);
+  const w = rnd(34, 42), alto = rnd(40, 48), boca = w * rnd(0.7, 0.8), r = rnd(10, 16);
   const h = elegir([120, 30, 190, 0]);
-  const vidrio = hsl(h, h === 0 ? 0 : 40, 70, 0.45);
-
   sombra(ctx, w * 1.05, alto + 4);
   ctx.beginPath();
   ctx.moveTo(-boca, -alto - 6);
@@ -188,58 +152,47 @@ function dibujarFrasco(ctx) {
   ctx.lineTo(w, -alto + 14);
   ctx.quadraticCurveTo(w, -alto + 2, boca, -alto - 6);
   ctx.closePath();
-  ctx.fillStyle = vidrio; ctx.fill();
-  ctx.strokeStyle = hsl(h, 30, 35, 0.9); ctx.lineWidth = 2; ctx.stroke();
-
-  // reflejos del vidrio
+  ctx.fillStyle = hsl(h, h === 0 ? 0 : 40, 70, 0.45); ctx.fill();
+  ctx.strokeStyle = hsl(h, 30, 35, 0.9); ctx.lineWidth = 2.5; ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-w + 7, -alto + 18); ctx.lineTo(-w + 7, alto - 14); ctx.stroke();
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(-w + 13, -alto + 22); ctx.lineTo(-w + 13, alto * 0.2); ctx.stroke();
-
-  // contenido opcional
   if (Math.random() < 0.5) {
     ctx.fillStyle = hsl(rndInt(0, 60), 60, 40, 0.5);
     const nivel = rnd(-alto * 0.2, alto * 0.5);
     ctx.fillRect(-w + 3, nivel, (w - 3) * 2, alto - nivel - 3);
   }
-  // tapa con ranuras
   const tapaAlto = rnd(12, 16);
   ctx.fillStyle = elegir([hsl(0, 0, 75), hsl(45, 70, 50), hsl(0, 60, 45), hsl(210, 50, 40)]);
   ctx.fillRect(-boca - 2, -alto - 6 - tapaAlto, (boca + 2) * 2, tapaAlto);
-  ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 1.5;
   ctx.strokeRect(-boca - 2, -alto - 6 - tapaAlto, (boca + 2) * 2, tapaAlto);
-  for (let x = -boca; x < boca; x += 4) {
+  for (let x = -boca; x < boca; x += 5) {
     ctx.beginPath(); ctx.moveTo(x, -alto - 6 - tapaAlto + 2); ctx.lineTo(x, -alto - 8); ctx.stroke();
   }
 }
 
-// ---------- clase 4: papel / cartón (caja) ----------
+// ---------------- clase 4: papel / cartón (caja) ----------------
 // Caja en perspectiva: cara frontal, lateral y superior, con aristas rectas y cinta.
 function dibujarCaja(ctx) {
-  const w = rnd(30, 42), hh = rnd(26, 40);       // medio ancho y medio alto de la cara frontal
-  const dx = rnd(16, 26), dy = rnd(-18, -12);    // profundidad en perspectiva
+  const w = rnd(30, 42), hh = rnd(26, 40), dx = rnd(16, 26), dy = rnd(-18, -12);
   const tono = rndInt(25, 40), sat = rndInt(35, 60), lum = rndInt(45, 65);
   const x0 = -w - dx / 2, y0 = -hh - dy / 2;
-
   sombra(ctx, w + dx / 2, hh - dy / 2 + 2);
-  // cara frontal
   ctx.fillStyle = hsl(tono, sat, lum);
   ctx.fillRect(x0, y0, 2 * w, 2 * hh);
-  // cara superior
   ctx.fillStyle = hsl(tono, sat, lum + 10);
   ctx.beginPath();
   ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx, y0 + dy);
   ctx.lineTo(x0 + 2 * w + dx, y0 + dy); ctx.lineTo(x0 + 2 * w, y0);
   ctx.closePath(); ctx.fill();
-  // cara lateral
   ctx.fillStyle = hsl(tono, sat, lum - 12);
   ctx.beginPath();
   ctx.moveTo(x0 + 2 * w, y0); ctx.lineTo(x0 + 2 * w + dx, y0 + dy);
   ctx.lineTo(x0 + 2 * w + dx, y0 + 2 * hh + dy); ctx.lineTo(x0 + 2 * w, y0 + 2 * hh);
   ctx.closePath(); ctx.fill();
-  // aristas
-  ctx.strokeStyle = hsl(tono, sat, 25); ctx.lineWidth = 2;
+  ctx.strokeStyle = hsl(tono, sat, 25); ctx.lineWidth = 2.5;
   ctx.strokeRect(x0, y0, 2 * w, 2 * hh);
   ctx.beginPath();
   ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx, y0 + dy); ctx.lineTo(x0 + 2 * w + dx, y0 + dy);
@@ -247,7 +200,6 @@ function dibujarCaja(ctx) {
   ctx.moveTo(x0 + 2 * w + dx, y0 + dy); ctx.lineTo(x0 + 2 * w + dx, y0 + 2 * hh + dy);
   ctx.lineTo(x0 + 2 * w, y0 + 2 * hh);
   ctx.stroke();
-  // cinta de embalaje en la cara superior y frontal
   if (Math.random() < 0.7) {
     ctx.fillStyle = "rgba(200,170,110,0.85)";
     ctx.beginPath();
@@ -256,9 +208,6 @@ function dibujarCaja(ctx) {
     ctx.closePath(); ctx.fill();
     ctx.fillRect(x0 + w - 5, y0, 10, hh * 0.5);
   }
-  // pliegue de solapas
-  ctx.strokeStyle = hsl(tono, sat, 30, 0.7); ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w + dx, y0 + dy); ctx.stroke();
 }
 
 const DIBUJAR = {
@@ -268,63 +217,101 @@ const DIBUJAR = {
   papel_carton: dibujarCaja
 };
 
-// Genera una imagen de la clase indicada con posición, tamaño, orientación y apariencia aleatorias.
-function generarImagen(clase) {
-  const canvas = document.createElement("canvas");
-  canvas.width = TAM; canvas.height = TAM;
-  const ctx = canvas.getContext("2d");
-  dibujarFondo(ctx);
+// Celda: fondo propio y un objeto con posición, tamaño, orientación y apariencia aleatorias.
+function dibujarCelda(ctx, fila, col, clase) {
   ctx.save();
-  ctx.translate(TAM / 2 + rnd(-22, 22), TAM / 2 + rnd(-18, 18));   // posición
-  ctx.rotate(rnd(-20, 20) * Math.PI / 180);                         // orientación
-  const s = rnd(0.8, 1.15);                                         // tamaño
+  ctx.translate(GX + col * CELDA, GY + fila * CELDA);
+  ctx.beginPath(); ctx.rect(0, 0, CELDA, CELDA); ctx.clip();
+  fondoCelda(ctx);
+  ctx.translate(CELDA / 2 + rnd(-10, 10), CELDA / 2 + rnd(-8, 8));   // posición
+  ctx.rotate(rnd(-20, 20) * Math.PI / 180);                           // orientación
+  const s = 0.62 * rnd(0.85, 1.1);                                    // tamaño (objeto de 200 px -> celda de 128 px)
   ctx.scale(s, s);
   DIBUJAR[clase](ctx);
   ctx.restore();
-  agregarRuido(ctx, rnd(10, 25));
-  return canvas;
 }
 
-function descargar(canvas, nombre) {
-  return new Promise(resolve => {
-    canvas.toBlob(blob => {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = nombre;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => { URL.revokeObjectURL(a.href); resolve(); }, 250);
-    }, "image/png");
-  });
+function agregarRuido(ctx) {
+  const img = ctx.getImageData(GX, GY, COLS * CELDA, FILAS * CELDA);
+  const d = img.data, k = rnd(10, 22);
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * k;
+    d[i] += n; d[i + 1] += n; d[i + 2] += n;
+  }
+  ctx.putImageData(img, GX, GY);
 }
 
-document.getElementById("btnVista").onclick = () => {
-  const clase = document.getElementById("clase").value;
-  const vista = document.getElementById("vista");
-  vista.innerHTML = "";
-  for (let i = 0; i < 8; i++) {
-    const fig = document.createElement("figure");
-    fig.appendChild(generarImagen(clase));
-    vista.appendChild(fig);
-  }
-};
+// ---------------- hoja aleatoria ----------------
+let hojaId = 0, distribucion = [];   // distribucion[fila][col] = clase
 
-document.getElementById("btnGenerar").onclick = async () => {
-  const n = parseInt(document.getElementById("cantidad").value, 10);
-  const estado = document.getElementById("estado");
-  if (isNaN(n) || n < 6) { estado.textContent = "La cantidad mínima es 6 imágenes por clase."; return; }
-  let total = 0;
-  for (const clase of CLASES) {
-    for (let i = 1; i <= n; i++) {
-      const nombre = `${clase}_${String(i).padStart(3, "0")}.png`;
-      await descargar(generarImagen(clase), nombre);
-      total++;
-      estado.textContent = `Descargando ${total} de ${n * CLASES.length}: ${nombre}`;
-    }
+// Elige un ID de hoja (4-249) que no se haya usado antes en este navegador.
+function nuevoId() {
+  let usados = [];
+  try { usados = JSON.parse(localStorage.getItem("hojasUsadas") || "[]"); } catch (e) { usados = []; }
+  const libres = [];
+  for (let i = 4; i < ARUCO.length; i++) if (!usados.includes(i)) libres.push(i);
+  const id = libres.length ? elegir(libres) : rndInt(4, ARUCO.length - 1);
+  try { localStorage.setItem("hojasUsadas", JSON.stringify([...usados, id])); } catch (e) { /* sin almacenamiento */ }
+  return id;
+}
+
+// 8 objetos por clase mezclados al azar (Fisher-Yates)
+function distribucionAleatoria() {
+  const lista = [];
+  CLASES.forEach(c => { for (let i = 0; i < 8; i++) lista.push(c); });
+  for (let i = lista.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [lista[i], lista[j]] = [lista[j], lista[i]];
   }
-  estado.textContent = `Listo: ${total} imágenes descargadas (${n} por clase).`;
+  return Array.from({ length: FILAS }, (_, f) => lista.slice(f * COLS, (f + 1) * COLS));
+}
+
+function nuevaHoja() {
+  hojaId = nuevoId();
+  distribucion = distribucionAleatoria();
+  const canvas = document.getElementById("hoja");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  for (let f = 0; f < FILAS; f++)
+    for (let c = 0; c < COLS; c++) dibujarCelda(ctx, f, c, distribucion[f][c]);
+  agregarRuido(ctx);
+  ctx.strokeStyle = "#555"; ctx.lineWidth = 2;
+  for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(GX + c * CELDA, GY); ctx.lineTo(GX + c * CELDA, GY + FILAS * CELDA); ctx.stroke(); }
+  for (let f = 0; f <= FILAS; f++) { ctx.beginPath(); ctx.moveTo(GX, GY + f * CELDA); ctx.lineTo(GX + COLS * CELDA, GY + f * CELDA); ctx.stroke(); }
+  // esquinas: 0 sup-izq, 1 sup-der, 2 inf-der, 3 inf-izq; identificador de la hoja arriba al centro
+  dibujarMarcador(ctx, 0, OFF, OFF);
+  dibujarMarcador(ctx, 1, W - OFF - MARCA, OFF);
+  dibujarMarcador(ctx, 2, W - OFF - MARCA, H - OFF - MARCA);
+  dibujarMarcador(ctx, 3, OFF, H - OFF - MARCA);
+  dibujarMarcador(ctx, hojaId, (W - MARCA) / 2, OFF);
+  document.getElementById("info").textContent =
+    `Hoja ${String(hojaId).padStart(3, "0")}: 32 objetos (8 por clase) en posiciones aleatorias. ` +
+    `Descargue la hoja y sus etiquetas; si toma una foto con el celular, los 5 marcadores deben verse completos.`;
+}
+
+function descargarArchivo(url, nombre) {
+  const a = document.createElement("a");
+  a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+document.getElementById("btnNueva").onclick = nuevaHoja;
+document.getElementById("btnCompleta").onclick = () => {
+  const cont = document.getElementById("contenedor");
+  if (!document.fullscreenElement) cont.requestFullscreen(); else document.exitFullscreen();
 };
+document.getElementById("btnDescargar").onclick = () => {
+  const base = `hoja_${String(hojaId).padStart(3, "0")}`;
+  descargarArchivo(document.getElementById("hoja").toDataURL("image/png"), base + ".png");
+  let csv = "fila,columna,clase\n";
+  for (let f = 0; f < FILAS; f++)
+    for (let c = 0; c < COLS; c++) csv += `${f + 1},${c + 1},${distribucion[f][c]}\n`;
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  setTimeout(() => { descargarArchivo(url, base + ".csv"); setTimeout(() => URL.revokeObjectURL(url), 1000); }, 300);
+};
+nuevaHoja();
 </script>
 </body>
 </html>

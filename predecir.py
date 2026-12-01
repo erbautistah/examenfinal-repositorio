@@ -60,13 +60,13 @@ def evaluar_test(paquete):
     pred = modelo.predict(X)
     RESULTADOS.mkdir(exist_ok=True)
 
-    print(f"{'Archivo':<28}{'Real':<20}{'Predicción':<20}Resultado")
+    print(f"{'Archivo':<36}{'Real':<20}{'Predicción':<20}Resultado")
     with open(RESULTADOS / "predicciones_test.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["archivo", "real", "prediccion", "correcto"])
         for ruta, real, p in zip(rutas, y, pred):
             ok = real == p
-            print(f"{ruta.name:<28}{real:<20}{p:<20}{'OK' if ok else 'ERROR'}")
+            print(f"{ruta.name:<36}{real:<20}{p:<20}{'OK' if ok else 'ERROR'}")
             w.writerow([ruta.name, real, p, ok])
 
     acc = accuracy_score(y, pred)

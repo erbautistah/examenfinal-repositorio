@@ -1,16 +1,19 @@
-"""Valida las imágenes generadas y las organiza en dataset/train y dataset/test.
+"""Valida las celdas recortadas y las organiza en dataset/train y dataset/test.
 
 Uso:
     python preparar_dataset.py
-    python preparar_dataset.py --origen imagenes_generadas --limpiar
+    python preparar_dataset.py --limpiar
 
-Los archivos deben llamarse <clase>_<numero>.png (por ejemplo lata_aluminio_007.png).
-Por cada clase se reservan 2 de cada 6 imágenes para prueba (proporción 4:2).
+Los archivos deben llamarse <clase>__h<id>__<origen>.png (los genera recortar_cuadricula.py).
+La separación se hace por HOJA completa: aproximadamente 2 de cada 6 hojas van a prueba
+(proporción 4:2). La hoja descargada y las fotos del celular de esa misma hoja contienen los
+mismos objetos, por eso siempre quedan juntas en entrenamiento o en prueba.
 """
 import argparse
 import hashlib
 import random
 import shutil
+from collections import defaultdict
 from pathlib import Path
 
 from procesamiento import CLASES, EXTENSIONES, leer_imagen
@@ -19,15 +22,9 @@ MIN_POR_CLASE = 6
 MIN_LADO = 32
 
 
-def clase_desde_nombre(nombre):
-    """lata_aluminio_007 -> lata_aluminio"""
-    base = Path(nombre).stem
-    return base.rsplit("_", 1)[0] if "_" in base else None
-
-
 def main():
     parser = argparse.ArgumentParser(description="Organiza el dataset en train/test.")
-    parser.add_argument("--origen", default="imagenes_generadas")
+    parser.add_argument("--origen", default="imagenes_recortadas")
     parser.add_argument("--destino", default="dataset")
     parser.add_argument("--semilla", type=int, default=42)
     parser.add_argument("--limpiar", action="store_true",
@@ -38,7 +35,6 @@ def main():
     if not origen.is_dir():
         raise SystemExit(f"No existe la carpeta de origen: {origen}")
 
-    # Evitar mezclar con un dataset anterior
     for particion in ("train", "test"):
         carpeta = destino / particion
         if carpeta.exists() and any(carpeta.rglob("*.*")):
@@ -47,17 +43,18 @@ def main():
             shutil.rmtree(carpeta)
 
     # 1) Lectura y validación con OpenCV
-    por_clase = {c: [] for c in CLASES}
+    por_hoja = defaultdict(list)          # hoja -> [(clase, ruta)]
     hashes = set()
     invalidas = duplicadas = desconocidas = 0
     for ruta in sorted(origen.iterdir()):
         if ruta.suffix.lower() not in EXTENSIONES:
             continue
-        clase = clase_desde_nombre(ruta.name)
-        if clase not in por_clase:
+        partes = ruta.stem.split("__")
+        if len(partes) != 3 or partes[0] not in CLASES:
             desconocidas += 1
-            print(f"  [AVISO] Clase no reconocida en el nombre: {ruta.name}")
+            print(f"  [AVISO] Nombre no reconocido: {ruta.name}")
             continue
+        clase, hoja = partes[0], partes[1]
         imagen = leer_imagen(ruta)
         if imagen is None or min(imagen.shape[:2]) < MIN_LADO:
             invalidas += 1
@@ -69,32 +66,45 @@ def main():
             print(f"  [AVISO] Imagen duplicada, se omite: {ruta.name}")
             continue
         hashes.add(h)
-        por_clase[clase].append(ruta)
+        por_hoja[hoja].append((clase, ruta))
 
-    # 2) Separación train/test por clase (4:2)
+    hojas = sorted(por_hoja)
+    if len(hojas) < 2:
+        raise SystemExit(f"Se necesitan al menos 2 hojas distintas (hay {len(hojas)}): "
+                         "una para entrenamiento y otra para prueba.")
+
+    # 2) Separación por hoja: ~2 de cada 6 hojas a prueba
     rng = random.Random(args.semilla)
-    lineas = [f"{'Clase':<20}{'Total':>8}{'Train':>8}{'Test':>8}"]
-    tot = [0, 0, 0]
-    for clase, rutas in por_clase.items():
-        if len(rutas) < MIN_POR_CLASE:
-            raise SystemExit(f"La clase {clase} tiene {len(rutas)} imágenes válidas; se requieren al menos {MIN_POR_CLASE}.")
-        rng.shuffle(rutas)
-        n_test = max(2, round(len(rutas) * 2 / 6))
-        particiones = {"test": rutas[:n_test], "train": rutas[n_test:]}
-        for particion, lista in particiones.items():
+    mezcladas = hojas[:]
+    rng.shuffle(mezcladas)
+    n_test = max(1, round(len(hojas) * 2 / 6))
+    hojas_test = set(mezcladas[:n_test])
+
+    conteo = {c: {"train": 0, "test": 0} for c in CLASES}
+    for hoja, items in por_hoja.items():
+        particion = "test" if hoja in hojas_test else "train"
+        for clase, ruta in items:
             carpeta = destino / particion / clase
             carpeta.mkdir(parents=True, exist_ok=True)
-            for ruta in lista:
-                shutil.copy2(ruta, carpeta / ruta.name)
-        n_train = len(particiones["train"])
-        lineas.append(f"{clase:<20}{len(rutas):>8}{n_train:>8}{n_test:>8}")
-        tot = [tot[0] + len(rutas), tot[1] + n_train, tot[2] + n_test]
-    lineas.append(f"{'TOTAL':<20}{tot[0]:>8}{tot[1]:>8}{tot[2]:>8}")
+            shutil.copy2(ruta, carpeta / ruta.name)
+            conteo[clase][particion] += 1
+
+    lineas = [f"Hojas de entrenamiento: {', '.join(h for h in hojas if h not in hojas_test)}",
+              f"Hojas de prueba:        {', '.join(sorted(hojas_test))}", "",
+              f"{'Clase':<20}{'Total':>8}{'Train':>8}{'Test':>8}"]
+    tot = [0, 0]
+    for clase in CLASES:
+        tr, te = conteo[clase]["train"], conteo[clase]["test"]
+        if tr + te < MIN_POR_CLASE or te < 2:
+            raise SystemExit(f"La clase {clase} tiene {tr} de entrenamiento y {te} de prueba; "
+                             f"se requieren al menos {MIN_POR_CLASE} en total y 2 de prueba.")
+        lineas.append(f"{clase:<20}{tr + te:>8}{tr:>8}{te:>8}")
+        tot = [tot[0] + tr, tot[1] + te]
+    lineas.append(f"{'TOTAL':<20}{sum(tot):>8}{tot[0]:>8}{tot[1]:>8}")
 
     resumen = "\n".join(lineas)
     print("\nDistribución del dataset:\n" + resumen)
     print(f"\nInválidas: {invalidas} | Duplicadas: {duplicadas} | Sin clase: {desconocidas}")
-
     Path("resultados").mkdir(exist_ok=True)
     Path("resultados/distribucion_dataset.txt").write_text(resumen + "\n", encoding="utf-8")
     print("Resumen guardado en resultados/distribucion_dataset.txt")
